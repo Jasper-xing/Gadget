@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF拆分工具 - 在线分割PDF文档</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script>
+        const pdfjsLib = window['pdfjs-dist/build/pdf'];
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+    </script>
+</head>
+<body class="bg-slate-100 min-h-screen">
+    <div class="max-w-4xl mx-auto py-10 px-4">
+        <div class="text-center mb-8">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-slate-800">📄 PDF在线拆分工具</h1>
+            <p class="text-slate-500 mt-2">本地浏览器处理，文件不会上传至服务器，安全隐私</p>
+        </div>
+
+        <div id="uploadArea" class="border-2 border-dashed border-blue-400 rounded-xl p-12 text-center bg-white hover:bg-blue-50 transition cursor-pointer">
+            <input type="file" id="fileInput" accept=".pdf" class="hidden">
+            <svg class="w-16 h-16 mx-auto text-blue-500 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+            <p class="text-lg font-medium text-slate-700">点击或拖拽上传PDF文件</p>
+            <p class="text-sm text-slate-400 mt-1">仅支持 .pdf 格式</p>
+        </div>
+
+        <div id="controlPanel" class="mt-6 hidden bg-white rounded-xl p-6 shadow-sm">
+            <div class="flex flex-wrap gap-4 items-center mb-5">
+                <div>
+                    <span class="text-slate-600">总页数：</span>
+                    <span id="totalPages" class="font-semibold text-blue-600">0</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label>提取页面：</label>
+                    <input type="number" id="startPage" min="1" value="1" class="w-16 border rounded px-2 py-1">
+                    <span>~</span>
+                    <input type="number" id="endPage" min="1" value="1" class="w-16 border rounded px-2 py-1">
+                </div>
+                <button id="splitBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg transition">开始拆分</button>
+            </div>
+            <p class="text-sm text-slate-400 mb-4">示例：填写 2~5 将会提取第2、3、4、5页生成新PDF</p>
+            <div class="border-t pt-4">
+                <h3 class="font-medium mb-3">文档预览</h3>
+                <div id="previewBox" class="grid grid-cols-3 sm:grid-cols-5 gap-3 max-h-[500px] overflow-y-auto p-2"></div>
+            </div>
+        </div>
+
+        <div id="downloadArea" class="mt-4 hidden bg-emerald-50 border border-emerald-200 rounded-xl p-5 text-center">
+            <p class="text-emerald-700 font-medium mb-3">✅ 拆分完成！</p>
+            <a id="downloadLink" class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-lg">下载拆分后的PDF</a>
+        </div>
+    </div>
+
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const controlPanel = document.getElementById('controlPanel');
+        const downloadArea = document.getElementById('downloadArea');
+        const previewBox = document.getElementById('previewBox');
+        const totalPagesEl = document.getElementById('totalPages');
+        const startPage = document.getElementById('startPage');
+        const endPage = document.getElementById('endPage');
+        const splitBtn = document.getElementById('splitBtn');
+        const downloadLink = document.getElementById('downloadLink');
+
+        let loadedPdfDoc = null;
+        let sourceFile = null; // 保存原始File对象，不再缓存二进制
+        let pageCount = 0;
+
+        uploadArea.onclick = () => fileInput.click();
+        uploadArea.addEventListener('dragover', e => {
+            e.preventDefault();
+            uploadArea.classList.add('bg-blue-100');
+        });
+        uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('bg-blue-100'));
+        uploadArea.addEventListener('drop', e => {
+            e.preventDefault();
+            uploadArea.classList.remove('bg-blue-100');
+            if(e.dataTransfer.files.length) fileInput.files = e.dataTransfer.files;
+        });
+
+        fileInput.addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if(!file || !file.name.endsWith('.pdf')) return alert("请选择PDF文件");
+            
+            sourceFile = file; // 保存原始文件对象
+            const arrayBuf = await file.arrayBuffer();
+            loadedPdfDoc = await pdfjsLib.getDocument(arrayBuf).promise;
+            pageCount = loadedPdfDoc.numPages;
+            
+            totalPagesEl.textContent = pageCount;
+            endPage.max = pageCount;
+            endPage.value = pageCount;
+            startPage.max = pageCount;
+            
+            controlPanel.classList.remove('hidden');
+            downloadArea.classList.add('hidden');
+            renderPreview();
+        });
+
+        async function renderPreview(){
+            previewBox.innerHTML = "";
+            for(let i=1;i<=pageCount;i++){
+                const page = await loadedPdfDoc.getPage(i);
+                const scale = 0.3;
+                const viewport = page.getViewport({scale});
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                await page.render({canvasContext: ctx, viewport}).promise;
+                
+                const wrap = document.createElement('div');
+                wrap.className = "border rounded p-1 text-center text-xs";
+                wrap.innerHTML = `<canvas class="w-full"></canvas><p class="mt-1">第${i}页</p>`;
+                wrap.querySelector('canvas').replaceWith(canvas);
+                previewBox.appendChild(wrap);
+            }
+        }
+
+        splitBtn.addEventListener('click', async () => {
+            if(typeof PDFLib === "undefined"){
+                alert("PDF处理组件尚未加载完成，请等待几秒后重试！");
+                return;
+            }
+            if(!sourceFile){
+                alert("请先上传PDF文件！");
+                return;
+            }
+            const s = parseInt(startPage.value);
+            const e = parseInt(endPage.value);
+            if(isNaN(s) || isNaN(e) || s<1 || e>pageCount || s>e){
+                return alert("页面范围填写错误！");
+            }
+            splitBtn.disabled = true;
+            splitBtn.textContent = "处理中...";
+
+            try{
+                // 重点改动：拆分时实时读取文件二进制，杜绝缓存错乱
+                const arrayBuf = await sourceFile.arrayBuffer();
+                const pdfData = new Uint8Array(arrayBuf);
+
+                const { PDFDocument } = PDFLib;
+                const srcPdf = await PDFDocument.load(pdfData);
+                const newPdf = await PDFDocument.create();
+                
+                const pageIndexes = [];
+                for(let i=s-1; i <= e-1; i++) pageIndexes.push(i);
+                const copyPages = await newPdf.copyPages(srcPdf, pageIndexes);
+                copyPages.forEach(p => newPdf.addPage(p));
+
+                const saveBytes = await newPdf.save();
+                const blob = new Blob([saveBytes], {type:"application/pdf"});
+                const url = URL.createObjectURL(blob);
+                
+                downloadLink.href = url;
+                downloadLink.download = `拆分_${s}-${e}.pdf`;
+                downloadArea.classList.remove('hidden');
+            }catch(err){
+                alert("拆分失败："+err.message);
+                console.error(err);
+            }
+            splitBtn.disabled = false;
+            splitBtn.textContent = "开始拆分";
+        })
+    </script>
+</body>
+</html>
