@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本地视频倍速播放器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui;
+        }
+        body {
+            background: #121212;
+            color: #fff;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        video {
+            width: 100%;
+            background: #000;
+            border-radius: 6px;
+        }
+        .control-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .speed-btn.active {
+            background: #2563eb;
+            color: white;
+        }
+        .tip {
+            color: #aaa;
+            font-size: 13px;
+        }
+        input[type="file"] {
+            padding: 8px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>本地视频倍速播放器</h2>
+    <input type="file" id="fileInput" accept="video/*">
+    <video id="video" controls></video>
+    <div class="control-bar">
+        <span>播放速度：</span>
+        <button class="speed-btn" data-speed="0.5">0.5x</button>
+        <button class="speed-btn" data-speed="0.75">0.75x</button>
+        <button class="speed-btn active" data-speed="1">1x</button>
+        <button class="speed-btn" data-speed="1.5">1.5x</button>
+        <button class="speed-btn" data-speed="2">2x</button>
+        <button class="speed-btn" data-speed="3">3x</button>
+    </div>
+    <div class="tip">
+        ✨ 快捷键：<br>
+        长按【→ 右方向键】临时切换3倍速，松开自动恢复之前速度
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const fileInput = document.getElementById('fileInput');
+    const speedBtns = document.querySelectorAll('.speed-btn');
+
+    let normalSpeed = 1; // 保存正常选定倍速
+    let isHoldRight = false;
+    const TEMP_SPEED = 3;
+
+    // 加载本地视频
+    fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        video.src = url;
+        video.play();
+    });
+
+    // 点击倍速按钮
+    speedBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const speed = parseFloat(btn.dataset.speed);
+            normalSpeed = speed;
+            video.playbackRate = normalSpeed;
+            // 高亮当前速度
+            speedBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        });
+    });
+
+    // 键盘按下
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight') return;
+        if (isHoldRight) return;
+        isHoldRight = true;
+        video.playbackRate = TEMP_SPEED;
+    });
+
+    // 键盘松开
+    document.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowRight') {
+            isHoldRight = false;
+            video.playbackRate = normalSpeed;
+            // 同步按钮高亮
+            speedBtns.forEach(b => {
+                b.classList.toggle('active', Number(b.dataset.speed) === normalSpeed);
+            });
+        }
+    });
+</script>
+</body>
+</html>
